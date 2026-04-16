@@ -13,7 +13,6 @@ class ParsedConversation:
     subcategory: str | None
     task: str | None
     tools: list[dict[str, Any]]
-    tools_hash: str
     messages: list[dict[str, Any]]
     warnings: list[str] = field(default_factory=list)
 

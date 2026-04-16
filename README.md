@@ -23,7 +23,7 @@ dataset-formatter convert \
 dataset-formatter validate --output-dir out --tokenize-check
 ```
 
-This default `conversation` sample mode preserves row counts:
+Conversion preserves source row counts:
 
 ```text
 output rows = source rows * number of targets

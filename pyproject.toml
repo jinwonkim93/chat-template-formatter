@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "dataset-formatter"
 version = "0.1.0"
-description = "Convert Hermes Agent Reasoning Traces into Qwen3.5/Gemma4 prompt-completion SFT JSONL."
+description = "Convert Hermes Agent Reasoning Traces into Qwen3.5/Gemma4 messages JSONL."
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [

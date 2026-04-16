@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import ast
-import hashlib
 import json
 from typing import Any
 
@@ -29,8 +28,3 @@ def dumps_json(value: Any) -> str:
 
 def dumps_jsonl(value: dict[str, Any]) -> str:
     return orjson.dumps(value).decode("utf-8") + "\n"
-
-
-def stable_hash(value: Any) -> str:
-    payload = orjson.dumps(value, option=orjson.OPT_SORT_KEYS)
-    return hashlib.sha256(payload).hexdigest()[:32]

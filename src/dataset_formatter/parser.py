@@ -4,7 +4,7 @@ import re
 from copy import deepcopy
 from typing import Any
 
-from .json_utils import dumps_json, loads_jsonish, stable_hash
+from .json_utils import dumps_json, loads_jsonish
 from .models import ParsedConversation
 
 
@@ -162,7 +162,6 @@ def parse_row(row: dict[str, Any], source_config: str, source_row_idx: int) -> P
         subcategory=row.get("subcategory"),
         task=row.get("task"),
         tools=tools,
-        tools_hash=stable_hash(tools),
         messages=messages,
         warnings=warnings,
     )

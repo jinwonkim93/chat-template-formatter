@@ -14,7 +14,7 @@ DEFAULT_GEMMA_MODEL = "google/gemma-4-E4B-it"
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="dataset-formatter",
-        description="Convert Hermes Agent Reasoning Traces into Qwen3.5/Gemma4 prompt-completion JSONL.",
+        description="Convert Hermes Agent Reasoning Traces into Qwen3.5/Gemma4 messages JSONL.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -52,7 +52,6 @@ def main(argv: list[str] | None = None) -> None:
             limit=args.limit,
             streaming=not args.no_streaming,
             tokenize_check=args.tokenize_check,
-            sample_mode="conversation",
         )
         print(
             f"wrote {report['counters'].get('examples_written', 0)} examples; "

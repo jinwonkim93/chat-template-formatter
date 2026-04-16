@@ -30,171 +30,97 @@ def fixture_row() -> dict:
         "subcategory": "Search",
         "task": "Search Seoul weather",
         "conversations": [
-            {"from": "system", "value": f"You are a function calling AI model. You are provided with function signatures within <tools> </tools> XML tags. Here are the available tools:\n<tools>{tools}</tools>"},
+            {
+                "from": "system",
+                "value": (
+                    "You are a function calling AI model. You are provided with function signatures "
+                    f"within <tools> </tools> XML tags. Here are the available tools:\n<tools>{tools}</tools>"
+                ),
+            },
             {"from": "human", "value": "Search Seoul weather."},
             {
                 "from": "gpt",
-                "value": "<think>\nNeed current data.\n</think>\nI will search.\n<tool_call>\n{\"name\":\"search\",\"arguments\":{\"query\":\"Seoul weather\"}}\n</tool_call>",
+                "value": (
+                    "<think>\nNeed current data.\n</think>\nI will search.\n<tool_call>\n"
+                    '{"name":"search","arguments":{"query":"Seoul weather"}}\n</tool_call>'
+                ),
             },
             {
                 "from": "tool",
-                "value": "<tool_response>\n{\"tool_call_id\":\"functions.search:0\",\"name\":\"search\",\"content\":{\"temp\":\"12C\"}}\n</tool_response>",
+                "value": (
+                    "<tool_response>\n"
+                    '{"tool_call_id":"functions.search:0","name":"search","content":{"temp":"12C"}}'
+                    "\n</tool_response>"
+                ),
             },
             {"from": "gpt", "value": "<think>\nUse the tool result.\n</think>\nIt is 12C."},
         ],
     }
 
 
-def test_qwen35_rendering_contains_reasoning_and_native_tool_call() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Qwen35Renderer("Qwen/Qwen3.5-9B")
-
-    prompt, completion, text = renderer.render_example(parsed.messages, 2, parsed.tools)
-
-    assert prompt.endswith("<think>\n")
-    assert "Need current data." in completion
-    assert "<function=search>" in completion
-    assert "<parameter=query>" in completion
-    assert "<tool_call>\n{" not in completion
-    renderer.tokenize_check(text)
+def supervised_text(text: str, spans: list[tuple[int, int]]) -> str:
+    return "".join(text[start:end] for start, end in spans)
 
 
-def test_qwen35_conversation_preserves_one_row_all_reasoning() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Qwen35Renderer("Qwen/Qwen3.5-9B")
-
-    text = renderer.render_conversation(parsed.messages, parsed.tools)
-
-    assert text.count("<|im_start|>assistant") == 2
-    assert "Need current data." in text
-    assert "Use the tool result." in text
-    assert "<function=search>" in text
-    assert "<tool_response>" in text
-    renderer.tokenize_check(text)
-
-
-def test_qwen35_training_spans_cover_assistant_only() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Qwen35Renderer("Qwen/Qwen3.5-9B")
-
-    text, spans = renderer.render_conversation_with_spans(parsed.messages, parsed.tools)
-    supervised = "".join(text[start:end] for start, end in spans)
-
-    assert "Need current data." in supervised
-    assert "Use the tool result." in supervised
-    assert "Search Seoul weather." not in supervised
-    assert "<tool_response>" not in supervised
-
-
-def test_qwen35_hf_messages_are_role_content_chatml_companion() -> None:
+def test_qwen35_messages_are_native_chatml_dialect() -> None:
     parsed = parse_row(fixture_row(), "kimi", 0)
     renderer = Qwen35Renderer("Qwen/Qwen3.5-9B")
 
     messages = renderer.build_hf_messages(parsed.messages, parsed.tools)
 
-    assert set(messages[0]) == {"role", "content"}
+    assert all(set(message) == {"role", "content"} for message in messages)
     assert messages[0]["role"] == "system"
     assert "<tools>" in messages[0]["content"]
-    assert any(m["role"] == "assistant" and "<think>" in m["content"] for m in messages)
-    assert any(m["role"] == "user" and "<tool_response>" in m["content"] for m in messages)
+    assert "<function=example_function_name>" in messages[0]["content"]
+    assert any("<think>" in message["content"] for message in messages if message["role"] == "assistant")
+    assert any("<function=search>" in message["content"] for message in messages if message["role"] == "assistant")
+    assert any("<parameter=query>" in message["content"] for message in messages if message["role"] == "assistant")
+    assert not any("<tool_call>\n{" in message["content"] for message in messages)
+    assert any("<tool_response>" in message["content"] for message in messages if message["role"] == "user")
 
 
-def test_qwen35_hf_messages_render_with_assistant_spans() -> None:
+def test_qwen35_rendered_messages_train_assistant_only() -> None:
     parsed = parse_row(fixture_row(), "kimi", 0)
     renderer = Qwen35Renderer("Qwen/Qwen3.5-9B")
     messages = renderer.build_hf_messages(parsed.messages, parsed.tools)
 
     text, spans = renderer.render_hf_messages_with_spans(messages)
-    supervised = "".join(text[start:end] for start, end in spans)
+    supervised = supervised_text(text, spans)
 
-    assert "<|im_start|>system" in text
-    assert "Need current data." in supervised
-    assert "<tool_response>" not in supervised
-
-
-def test_qwen35_later_turn_does_not_put_previous_reasoning_in_prompt() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Qwen35Renderer("Qwen/Qwen3.5-9B")
-
-    prompt, completion, _ = renderer.render_example(parsed.messages, 4, parsed.tools)
-
-    assert "Need current data." not in prompt
-    assert "Use the tool result." in completion
-
-
-def test_gemma4_rendering_contains_thought_and_native_tool_call() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Gemma4Renderer("google/gemma-4-E4B-it")
-
-    _, completion, text = renderer.render_example(parsed.messages, 2, parsed.tools)
-
-    assert "<|channel>thought" in completion
-    assert "Need current data." in completion
-    assert "I will search." in completion
-    assert "<|tool_call>call:search" in completion
-    assert "<|tool_response>" in completion
-    renderer.tokenize_check(text)
-
-
-def test_gemma4_conversation_preserves_one_row_all_reasoning() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Gemma4Renderer("google/gemma-4-E4B-it")
-
-    text = renderer.render_conversation(parsed.messages, parsed.tools)
-
-    assert text.count("<|turn>model") == 1
-    assert "Need current data." in text
-    assert "Use the tool result." in text
-    assert "<|tool_call>call:search" in text
-    assert "<|tool_response>response:search" in text
-    renderer.tokenize_check(text)
-
-
-def test_gemma4_training_spans_cover_assistant_only() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Gemma4Renderer("google/gemma-4-E4B-it")
-
-    text, spans = renderer.render_conversation_with_spans(parsed.messages, parsed.tools)
-    supervised = "".join(text[start:end] for start, end in spans)
-
+    assert text.count("<|im_start|>assistant") == 2
     assert "Need current data." in supervised
     assert "Use the tool result." in supervised
     assert "Search Seoul weather." not in supervised
-    assert "<|tool_response>response:search" not in supervised
+    assert "<tool_response>" not in supervised
+    renderer.tokenize_check(text)
 
 
-def test_gemma4_hf_messages_are_loadable_role_content_companion() -> None:
+def test_gemma4_messages_are_native_chatml_dialect() -> None:
     parsed = parse_row(fixture_row(), "kimi", 0)
     renderer = Gemma4Renderer("google/gemma-4-E4B-it")
 
     messages = renderer.build_hf_messages(parsed.messages, parsed.tools)
 
-    assert set(messages[0]) == {"role", "content"}
+    assert all(set(message) == {"role", "content"} for message in messages)
     assert messages[0]["role"] == "system"
     assert "<|tool>" in messages[0]["content"]
-    assert any(m["role"] == "assistant" and "<|channel>thought" in m["content"] for m in messages)
-    assert any(m["role"] == "user" and "<|tool_response>" in m["content"] for m in messages)
+    assert any("<|channel>thought" in message["content"] for message in messages if message["role"] == "assistant")
+    assert any("<|tool_call>call:search" in message["content"] for message in messages if message["role"] == "assistant")
+    assert any("<|tool_response>response:search" in message["content"] for message in messages if message["role"] == "user")
 
 
-def test_gemma4_hf_messages_render_with_assistant_spans() -> None:
+def test_gemma4_rendered_messages_train_assistant_only() -> None:
     parsed = parse_row(fixture_row(), "kimi", 0)
     renderer = Gemma4Renderer("google/gemma-4-E4B-it")
     messages = renderer.build_hf_messages(parsed.messages, parsed.tools)
 
     text, spans = renderer.render_hf_messages_with_spans(messages)
-    supervised = "".join(text[start:end] for start, end in spans)
+    supervised = supervised_text(text, spans)
 
-    assert "<bos><|turn>system" in text
+    assert text.count("<|turn>model") == 1
     assert "Need current data." in supervised
+    assert "I will search." in supervised
+    assert "Use the tool result." in supervised
+    assert "Search Seoul weather." not in supervised
     assert "<|tool_response>response:search" not in supervised
-
-
-def test_gemma4_later_turn_preserves_final_reasoning() -> None:
-    parsed = parse_row(fixture_row(), "kimi", 0)
-    renderer = Gemma4Renderer("google/gemma-4-E4B-it")
-
-    prompt, completion, _ = renderer.render_example(parsed.messages, 4, parsed.tools)
-
-    assert "Need current data." not in prompt
-    assert "<|channel>thought" in completion
-    assert "Use the tool result." in completion
+    renderer.tokenize_check(text)
